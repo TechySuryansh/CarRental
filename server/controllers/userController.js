@@ -1,77 +1,54 @@
-import User from "../models/User.js"
-import bcrypt from 'bcrypt'
-import jwt from 'jsonwebtoken'
+import bcrypt from 'bcrypt';
+import User from '../models/User.js';
+import { issueToken } from '../middleware/auth.js';
+import { RequestError } from '../services/rental.js';
 
-const generateToken=(userId)=>{
-    const payload=userId
-    return jwt.sign(payload,process.env.JWT_SECRET)
-}
-//register user
-export const registerUser=async(req,res)=>{
-    console.log('registerUser called with:', req.body);
-    try{
-        const {name,email,password,role}=req.body
-        if(!name || !email || !password ){
-            return res.json({success:false,message:"Please fill all the fields"})
-        }
-        if(password.length<6){
-            return res.json({success:false,message:"Password must be at least 6 characters"})
-        }
-        console.log('Checking if user exists:', email)
-        const userExists=await User.findOne({email})
-        if (userExists){
-            return res.json({success:false,message:"User already exists with this email"})
-        }
-        console.log('Creating new user...')
-        const hashedPassword=await bcrypt.hash(password,10)
-        const userRole = role === 'owner' ? 'owner' : 'user'
-        const user=await User.create({name,email,password:hashedPassword,role:userRole})
-        console.log('User created:', user._id, 'with role:', userRole)
-        const token=generateToken({"_id":user._id.toString()})
-        return res.status(201).json({success:true,token,message:"Account created successfully"})
-    }
-    catch(error){
-        console.error('Registration error:', error)
-        return res.json({success:false,message:error.message || "Registration failed"})
-    }
+function profile(user) {
+    const { id, name, email, role, image } = user;
+    return { _id: id, name, email, role, image };
 }
 
-//login user 
-export const loginUser=async(req,res)=>{
-try{
-    const{email,password}=req.body
-    const user=await User.findOne({email})
-    if(!user){
-        return res.json({success:false,message:"user not found"})
+function credentials(body) {
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = body?.password;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        typeof password !== 'string' || password.length === 0) {
+        throw new RequestError(400, 'Enter a valid email and password');
     }
-    const isMatch=await bcrypt.compare(password,user.password)
-    if(!isMatch){
-        return res.json({success:false,message:"Invalid Credentials"})
-    }
-    const token=generateToken({"_id" : user._id.toString()})
-    res.json({success:true,token})
-    // console.log(token)
-    return {success:true,token}
-    
+    return { email, password };
 }
-catch(error){
-    console.log(error.message)
-    return res.json({success:false,message:error.message})
 
-}}
-
-
-//get user data using token (jwt)
-
-export const getUserData=async(req,res)=>{
-    try{
-        const {user}=req;
-        res.json({success:true,user})
-
+export const registerUser = async (req, res) => {
+    const { email, password } = credentials(req.body);
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 100) throw new RequestError(400, 'Enter a name up to 100 characters');
+    if (password.length < 8 || Buffer.byteLength(password) > 72) {
+        throw new RequestError(400, 'Use at least 8 characters and no more than 72 bytes for your password');
     }
-    catch(error){
-        console.log(error.message)
-        res.json({success:false,message:error.message})
 
+    const emailCollation = { locale: 'en', strength: 2 };
+    if (await User.exists({ email }).collation(emailCollation)) {
+        throw new RequestError(409, 'An account already uses this email');
     }
-}
+
+    const user = await User.create({
+        name,
+        email,
+        password: await bcrypt.hash(password, 10),
+        role: req.body.role === 'owner' ? 'owner' : 'user'
+    });
+    res.status(201).json({ success: true, token: issueToken(user), user: profile(user) });
+};
+
+export const loginUser = async (req, res) => {
+    const { email, password } = credentials(req.body);
+    const user = await User.findOne({ email }).collation({ locale: 'en', strength: 2 }).select('+password');
+    if (!user?.password || !await bcrypt.compare(password, user.password)) {
+        throw new RequestError(401, 'The email or password is incorrect');
+    }
+    res.json({ success: true, token: issueToken(user), user: profile(user) });
+};
+
+export const getUserData = (req, res) => {
+    res.json({ success: true, user: profile(req.user) });
+};

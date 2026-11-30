@@ -1,351 +1,66 @@
-# 🚗 Car Rental Application
+# Apex Drive
 
-A full-stack car rental platform built with React, Node.js, Express, and MongoDB. Users can browse and book cars, while owners can list and manage their vehicles.
+A car rental app with a public fleet, customer booking history, and an owner workspace for listings, reservations, and completed booking revenue.
 
-## ✨ Features
+## Run locally
 
-### For Users
-- 🔐 User authentication (Register/Login)
-- 🚙 Browse available cars
-- 🔍 Search and filter cars
-- 📅 Book cars with date selection
-- 📋 View booking history
-- 💳 Booking management
+Use Node.js 22 or later and a MongoDB replica set. MongoDB Atlas works, and a single-node replica set is enough for local development.
 
-### For Owners
-- 📊 Dashboard with statistics
-- ➕ Add new cars with image upload
-- ✏️ Manage car listings
-- 🔄 Toggle car availability
-- 🗑️ Delete cars
-- 📦 View and manage bookings
-- ✅ Approve/reject booking requests
-- ✔️ Mark bookings as complete
+If you have Docker, start a local database and initialize the replica set once.
 
-## 🛠️ Tech Stack
-
-### Frontend
-- **React 19** - UI library
-- **Redux Toolkit** - State management
-- **React Router** - Navigation
-- **Axios** - HTTP client
-- **Tailwind CSS** - Styling
-- **Vite** - Build tool
-
-### Backend
-- **Node.js** - Runtime
-- **Express** - Web framework
-- **MongoDB** - Database
-- **Mongoose** - ODM
-- **JWT** - Authentication
-- **ImageKit** - Image storage
-- **Multer** - File upload
-
-## 📁 Project Structure
-
-```
-car-rental/
-├── client/                 # Frontend React application
-│   ├── src/
-│   │   ├── components/    # Reusable components
-│   │   ├── pages/         # Page components
-│   │   ├── redux/         # Redux store and slices
-│   │   ├── services/      # API service layer
-│   │   └── assets/        # Static assets
-│   └── .env               # Frontend environment variables
-│
-├── server/                # Backend Node.js application
-│   ├── controllers/       # Request handlers
-│   ├── models/           # Database models
-│   ├── routes/           # API routes
-│   ├── middleware/       # Custom middleware
-│   ├── configs/          # Configuration files
-│   └── .env              # Backend environment variables
-│
-└── Documentation/
-    ├── API_INTEGRATION.md
-    ├── SETUP_GUIDE.md
-    ├── ARCHITECTURE.md
-    ├── TESTING_CHECKLIST.md
-    ├── TROUBLESHOOTING.md
-    └── QUICK_REFERENCE.md
+```sh
+docker run -d --name carrental-mongo -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+docker exec carrental-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
 ```
 
-## 🚀 Quick Start
+From the repository root, start the API in one terminal.
 
-### Prerequisites
-- Node.js (v14 or higher)
-- MongoDB Atlas account
-- ImageKit account (for image storage)
-
-### Installation
-
-1. **Clone the repository**
-```bash
-git clone <repository-url>
-cd car-rental
-```
-
-2. **Install backend dependencies**
-```bash
+```sh
 cd server
-npm install
+npm ci
+cp -n .env.example .env
 ```
 
-3. **Install frontend dependencies**
-```bash
+Set `JWT_SECRET` in `server/.env` before starting. Use `openssl rand -hex 32` to generate a local secret. Update `MONGODB_URI` if you are using another database. Configure the ImageKit variables to upload car and owner profile photos. Then run `npm run dev` from `server`.
+
+Start the client in another terminal.
+
+```sh
 cd client
-npm install
-```
-
-4. **Configure environment variables**
-
-Backend (`server/.env`):
-```env
-MONGODB_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-IMAGE_PUBLIC_KEY=your_imagekit_public_key
-IMAGE_PRIVATE_KEY=your_imagekit_private_key
-IMAGE_URL_ENDPOINT=your_imagekit_url
-PORT=3000
-```
-
-Frontend (`client/.env`):
-```env
-VITE_BACKEND_URL=http://localhost:3000
-VITE_CURRENCY=USD
-```
-
-5. **Start the application**
-
-Terminal 1 - Backend:
-```bash
-cd server
-npm start
-```
-
-Terminal 2 - Frontend:
-```bash
-cd client
+npm ci
+cp -n .env.example .env
 npm run dev
 ```
 
-6. **Access the application**
-- Frontend: http://localhost:5173
-- Backend: http://localhost:3000
+The default client is at [localhost:5173](http://localhost:5173) and the API is at [localhost:3000](http://localhost:3000). Set `VITE_CURRENCY` to the ISO currency for your listing prices.
 
-## 📚 Documentation
+Create an owner account to add cars, or set `SEED_OWNER_EMAIL` to an existing owner and run `npm run seed` from `server` to add sample inventory. Seeding preserves existing listings.
 
-- **[Setup Guide](SETUP_GUIDE.md)** - Detailed installation and setup instructions
-- **[API Integration](API_INTEGRATION.md)** - Complete API documentation
-- **[Architecture](ARCHITECTURE.md)** - System architecture and data flow
-- **[Quick Reference](QUICK_REFERENCE.md)** - Common patterns and code snippets
-- **[Testing Checklist](TESTING_CHECKLIST.md)** - Comprehensive testing guide
-- **[Troubleshooting](TROUBLESHOOTING.md)** - Common issues and solutions
+The repository's hosted endpoints are [the Vercel frontend](https://car-rental-flame-xi.vercel.app/) and [the Render API](https://carrental-sjyq.onrender.com). Deploy the API before the client when releasing changes to both.
 
-## 🔑 Key Features Implementation
+## Checks
 
-### Authentication
-- JWT-based authentication
-- Token stored in localStorage
-- Automatic token injection in API requests
-- Protected routes on both frontend and backend
+Run `npm run lint` and `npm run build` from `client`. Run `npm test` from `server` for date and pricing unit tests. To include the API integration suite, set `MONGO_TEST_URI` to a test replica set. The suite creates and drops its own temporary database. GitHub Actions runs the build, lint, unit tests, and integration tests.
 
-### Car Management
-- Image upload with ImageKit
-- CRUD operations for cars
-- Availability toggle
-- Owner-specific car listings
+## Booking rules
 
-### Booking System
-- Date-based availability checking
-- Automatic price calculation
-- Booking status management (pending/confirmed/completed/cancelled)
-- Conflict prevention for overlapping bookings
+Pickup and return are inclusive calendar days. A same-day booking costs one day. Pending and confirmed reservations occupy the selected dates, and completed bookings retain their historical date range. Cancelling a booking releases its dates and keeps the record. A change to the dates recalculates the total and returns the booking to pending for owner confirmation.
 
-### Dashboard
-- Real-time statistics
-- Revenue tracking
-- Recent bookings display
-- Owner-specific data filtering
+The API serializes reservation writes per car in a MongoDB transaction. The quote is checked again when the customer submits the reservation. Owner tools require an owner account, and the API scopes reservations and listings to the signed-in owner.
 
-## 🔐 API Endpoints
+Revenue reports use UTC calendar months and the booking's completion date. For bookings completed before completion timestamps were recorded, the report uses their last update time as an estimate.
 
-### User Routes
-```
-POST   /api/user/register      - Register new user
-POST   /api/user/login         - Login user
-GET    /api/user/data          - Get user data (protected)
-```
+## Main API routes
 
-### Car Routes
-```
-GET    /api/owner/all-cars     - Get all available cars (public)
-GET    /api/owner/cars         - Get owner's cars (protected)
-POST   /api/owner/add-car      - Add new car (protected)
-POST   /api/owner/toggle-car   - Toggle availability (protected)
-POST   /api/owner/delete-car   - Delete car (protected)
-```
-
-### Booking Routes
-```
-POST   /api/booking/create-booking        - Create booking (protected)
-GET    /api/booking/user-bookings         - Get user bookings (protected)
-GET    /api/booking/owner-bookings        - Get owner bookings (protected)
-POST   /api/booking/change-booking-status - Update status (protected)
-POST   /api/booking/check-availability    - Check car availability
-```
-
-### Owner Routes
-```
-POST   /api/owner/change-role      - Change to owner role (protected)
-GET    /api/owner/dashboard-data   - Get dashboard stats (protected)
-POST   /api/owner/update-image     - Update profile image (protected)
-```
-
-## 🧪 Testing
-
-Run through the [Testing Checklist](TESTING_CHECKLIST.md) to verify all features work correctly.
-
-### Quick Test Flow
-1. Register a new user
-2. Browse available cars
-3. Book a car
-4. View booking in "My Bookings"
-5. Change role to owner (via database)
-6. Add a new car
-7. Manage bookings as owner
-
-## 🐛 Troubleshooting
-
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and solutions.
-
-### Quick Fixes
-- Backend not connecting? Check MongoDB URI
-- Frontend errors? Verify VITE_BACKEND_URL
-- Authentication issues? Clear localStorage and re-login
-- Images not uploading? Check ImageKit credentials
-
-## 📦 Dependencies
-
-### Frontend
-- react, react-dom
-- @reduxjs/toolkit, react-redux
-- react-router-dom
-- axios
-- tailwindcss
-- react-icons
-
-### Backend
-- express
-- mongoose
-- jsonwebtoken
-- bcryptjs
-- cors
-- dotenv
-- multer
-- imagekit
-
-## 🔄 Data Flow
-
-```
-User Action → Component → API Service → Backend Route → 
-Controller → Database → Response → Component State → UI Update
-```
-
-## 🏗️ Architecture Highlights
-
-- **Centralized API Service**: Single source for all API calls
-- **Redux State Management**: Centralized auth state
-- **Protected Routes**: Both frontend and backend protection
-- **Automatic Token Injection**: Via axios interceptors
-- **Error Handling**: Consistent error handling across app
-- **Loading States**: User feedback during async operations
-
-## 🚀 Deployment
-
-### Frontend (Vercel/Netlify)
-```bash
-cd client
-npm run build
-# Deploy dist folder
-```
-
-### Backend (Heroku/Railway/Render)
-```bash
-cd server
-# Set environment variables in platform
-# Deploy with Node.js buildpack
-```
-
-### Database
-- MongoDB Atlas (already cloud-hosted)
-- Ensure IP whitelist includes deployment server
-
-## 📝 Environment Variables
-
-### Required Backend Variables
-- `MONGODB_URI` - MongoDB connection string
-- `JWT_SECRET` - Secret for JWT signing
-- `IMAGE_PUBLIC_KEY` - ImageKit public key
-- `IMAGE_PRIVATE_KEY` - ImageKit private key
-- `IMAGE_URL_ENDPOINT` - ImageKit URL endpoint
-
-### Required Frontend Variables
-- `VITE_BACKEND_URL` - Backend API URL
-- `VITE_CURRENCY` - Currency symbol (optional)
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 👥 Authors
-
-- Your Name - Initial work
-
-## 🙏 Acknowledgments
-
-- React team for the amazing framework
-- MongoDB for the database
-- ImageKit for image storage
-- All open-source contributors
-
-## 📞 Support
-
-For issues or questions:
-1. Check [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
-2. Review [API_INTEGRATION.md](API_INTEGRATION.md)
-3. Open an issue on GitHub
-
-## 🎯 Future Enhancements
-
-- [ ] Payment integration
-- [ ] Email notifications
-- [ ] Advanced search filters
-- [ ] Car reviews and ratings
-- [ ] Real-time availability updates
-- [ ] Mobile app
-- [ ] Admin panel
-- [ ] Analytics dashboard
-- [ ] Multi-language support
-- [ ] Dark mode
-
-## 📊 Project Status
-
-✅ **Completed**: Full frontend-backend integration
-✅ **Completed**: User authentication
-✅ **Completed**: Car management
-✅ **Completed**: Booking system
-✅ **Completed**: Owner dashboard
-
----
-
-**Happy Coding! 🚗💨**
+| Method and route | Purpose |
+| --- | --- |
+| `POST /api/user/register`, `POST /api/user/login` | Create an account or sign in |
+| `GET /api/user/data` | Restore the signed-in profile |
+| `GET /api/owner/all-cars` | Search, filter, sort, and paginate the public fleet |
+| `GET /api/owner/catalog-options`, `GET /api/owner/cars/:id` | Read filter choices or one car |
+| `POST /api/booking/check-availability`, `POST /api/booking/quote` | Search by dates or price a rental |
+| `POST /api/booking/create-booking`, `GET /api/booking/user-bookings` | Request and view customer bookings |
+| `POST /api/booking/update-booking`, `POST /api/booking/delete-booking` | Reschedule or cancel a booking |
+| `GET /api/booking/owner-bookings`, `POST /api/booking/change-booking-status` | Review and update owner reservations |
+| `GET /api/owner/cars`, `POST /api/owner/add-car`, `POST /api/owner/toggle-car`, `POST /api/owner/delete-car` | Manage owner listings |
+| `POST /api/owner/change-role`, `POST /api/owner/update-image`, `GET /api/owner/dashboard-data` | Enable owner tools, update a photo, or view reports |

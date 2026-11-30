@@ -1,12 +1,9 @@
-import mongoose from "mongoose"
+import mongoose from 'mongoose';
 
-const connectDB=async()=>{
-    try{
-        mongoose.connection.on('connected',()=>console.log("Database Connected"))
-        await mongoose.connect(`${process.env.MONGODB_URI}/car-rental`)
-    }
-    catch(error){
-        console.log(error.message)
-    }
+export default async function connectDB() {
+    if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
+    await mongoose.connect(process.env.MONGODB_URI, {
+        dbName: process.env.MONGODB_DB || 'car-rental',
+        serverSelectionTimeoutMS: 10_000
+    });
 }
-export default connectDB

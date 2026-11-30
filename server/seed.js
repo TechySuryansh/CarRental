@@ -3,15 +3,7 @@ import 'dotenv/config';
 import Car from './models/Car.js';
 import User from './models/User.js';
 
-const connectDB = async () => {
-    try {
-        await mongoose.connect(`${process.env.MONGODB_URI}/car-rental`);
-        console.log('MongoDB Connected for seeding (car-rental database)');
-    } catch (error) {
-        console.error('MongoDB connection error:', error);
-        process.exit(1);
-    }
-};
+import connectDB from './configs/db.js';
 
 const dummyCars = [
     {
@@ -184,71 +176,24 @@ const dummyCars = [
     }
 ];
 
-const seedDatabase = async () => {
-    try {
-        await connectDB();
+const ownerEmail = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase();
+if (!ownerEmail) throw new Error('Set SEED_OWNER_EMAIL to an existing owner account');
 
-        // Find a user to be the owner (or create a dummy owner)
-        let owner = await User.findOne({ role: 'owner' });
-        
-        if (!owner) {
-            // If no owner exists, find any user and make them owner
-            owner = await User.findOne();
-            if (owner) {
-                console.log('Found user:', owner.email);
-                owner.role = 'owner';
-                await owner.save();
-                console.log('✅ Made user an owner:', owner.email);
-            } else {
-                // Create a dummy owner for seeding purposes
-                console.log('No users found. Creating a dummy owner...');
-                const bcrypt = await import('bcrypt');
-                const hashedPassword = await bcrypt.default.hash('password123', 10);
-                
-                owner = await User.create({
-                    name: 'Demo Owner',
-                    email: 'owner@carrental.com',
-                    password: hashedPassword,
-                    role: 'owner'
-                });
-                
-                console.log('✅ Created dummy owner: owner@carrental.com');
-                console.log('   Password: password123');
-                console.log('   You can login with these credentials!');
-            }
-        } else {
-            console.log('Found existing owner:', owner.email);
+try {
+    await connectDB();
+    const owner = await User.findOne({ email: ownerEmail, role: 'owner' });
+    if (!owner) throw new Error('Create the owner account before seeding');
+
+    const now = new Date();
+    const result = await Car.bulkWrite(dummyCars.map(car => ({
+        updateOne: {
+            filter: { owner: owner._id, brand: car.brand, model: car.model, year: car.year, location: car.location },
+            update: { $setOnInsert: { ...car, owner: owner._id, createdAt: now, updatedAt: now } },
+            upsert: true,
+            timestamps: false
         }
-
-        // Clear existing cars (optional - comment out if you want to keep existing cars)
-        // await Car.deleteMany({});
-        // console.log('Cleared existing cars');
-
-        // Add owner ID to all dummy cars
-        const carsWithOwner = dummyCars.map(car => ({
-            ...car,
-            owner: owner._id
-        }));
-
-        // Insert dummy cars
-        const insertedCars = await Car.insertMany(carsWithOwner);
-        
-        console.log('\n✅ Successfully seeded database with dummy cars!');
-        console.log(`📊 Total cars added: ${insertedCars.length}`);
-        console.log(`👤 Owner: ${owner.name} (${owner.email})`);
-        console.log('\nCars added:');
-        insertedCars.forEach((car, index) => {
-            console.log(`${index + 1}. ${car.brand} ${car.model} - $${car.pricePerDay}/day - ${car.location}`);
-        });
-
-        console.log('\n🎉 Database seeding completed!');
-        console.log('You can now browse and book these cars in your app.');
-        
-        process.exit(0);
-    } catch (error) {
-        console.error('❌ Error seeding database:', error);
-        process.exit(1);
-    }
-};
-
-seedDatabase();
+    })));
+    console.log(`Added ${result.upsertedCount} sample cars. Existing listings were preserved.`);
+} finally {
+    await mongoose.disconnect();
+}

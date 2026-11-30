@@ -1,40 +1,39 @@
-import jwt from 'jsonwebtoken'
-import User from '../models/User.js'
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import User from '../models/User.js';
+import { RequestError } from '../services/rental.js';
 
-export const protect = async(req, res, next) =>{
-    try {
-        // Check if authorization header exists
-        if (!req.headers.authorization || !req.headers.authorization.startsWith('Bearer')) {
-            return res.json({success:false,message:"not authorized - no token"})
-        }
+const SESSION_DURATION = '7d';
 
-        const token = req.headers.authorization.split(" ")[1];
-        console.log("Token:", token);
-        
-        if(!token){
-            return res.json({success:false,message:"not authorized - token missing"})
-        }
-
-        // Verify token (not just decode)
-        const decoded = jwt.verify(token, process.env.JWT_SECRET)
-        console.log("Decoded token:", decoded)
-        
-        if(!decoded){
-            return res.json({success:false,message:"not authorized - invalid token"})
-        }
-
-        // Get user from token (decoded should contain user id)
-        req.user = await User.findById(decoded._id || decoded.id || decoded).select('-password')
-        console.log("User found:", req.user)
-        
-        if(!req.user){
-            return res.json({success:false,message:"not authorized - user not found"})
-        }
-
-        next();
-    }
-    catch(error){
-        console.log("Auth error:", error.message)
-        return res.json({success:false,message:"not authorized - " + error.message})
-    }
+export function issueToken(user) {
+    return jwt.sign({ _id: user.id }, process.env.JWT_SECRET, {
+        algorithm: 'HS256',
+        expiresIn: SESSION_DURATION
+    });
 }
+
+export const protect = async (req, res, next) => {
+    const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1];
+    if (!token) throw new RequestError(401, 'Sign in to continue');
+
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.JWT_SECRET, {
+            algorithms: ['HS256'],
+            maxAge: SESSION_DURATION
+        });
+    } catch {
+        throw new RequestError(401, 'Your session expired or is invalid. Sign in again.');
+    }
+
+    const id = decoded._id ?? decoded.id;
+    if (!mongoose.isObjectIdOrHexString(id)) throw new RequestError(401, 'Sign in to continue');
+    req.user = await User.findById(id).select('name email role image');
+    if (!req.user) throw new RequestError(401, 'Sign in to continue');
+    next();
+};
+
+export const requireOwner = (req, res, next) => {
+    if (req.user.role !== 'owner') throw new RequestError(403, 'An owner account is required');
+    next();
+};

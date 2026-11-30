@@ -1,167 +1,47 @@
-import React, { useEffect, useState } from 'react';
-import { bookingAPI } from '../../services/api';
+import { useState } from 'react';
+import { FiCalendar } from 'react-icons/fi';
+import { Empty, Loading, Notice, Status } from '../../components/UI';
+import { bookingTotal, carName, dateLabel, isActive, money } from '../../lib/presentation';
+import { useRemote } from '../../lib/useRemote';
+import { bookingAPI, errorMessage } from '../../services/api';
 
-const ManageBookings = () => {
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function ManageBookings() {
+  const { data, loading, error, refresh } = useRemote(bookingAPI.getOwnerBookings);
   const [filter, setFilter] = useState('all');
+  const [busy, setBusy] = useState(null);
+  const [feedback, setFeedback] = useState({});
+  const bookings = (data?.bookings ?? []).filter(booking => filter === 'all' || booking.status === filter);
 
-  useEffect(() => {
-    fetchBookings();
-  }, []);
-
-  const fetchBookings = async () => {
+  async function change(id, status) {
+    setBusy(id);
+    setFeedback({});
     try {
-      const response = await bookingAPI.getOwnerBookings();
-      if (response.data.success) {
-        setBookings(response.data.bookings);
-      }
-    } catch (error) {
-      console.error('Error fetching bookings:', error);
-      alert('Failed to fetch bookings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleStatusChange = async (bookingId, newStatus) => {
-    try {
-      console.log('Changing status:', bookingId, newStatus);
-      const response = await bookingAPI.changeBookingStatus(bookingId, newStatus);
-      console.log('Response:', response.data);
-
-      if (response.data.success) {
-        alert('Booking status updated successfully!');
-        fetchBookings();
-      } else {
-        alert('Error: ' + (response.data.message || 'Failed to update'));
-      }
-    } catch (error) {
-      console.error('Error updating status:', error);
-      alert('Failed to update status: ' + (error.response?.data?.message || error.message));
-    }
-  };
-
-  const filteredBookings = bookings.filter(booking =>
-    filter === 'all' ? true : booking.status === filter
-  );
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-full">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-      </div>
-    );
+      const { data } = await bookingAPI.changeBookingStatus(id, status);
+      setFeedback({ success: data.message });
+      refresh();
+    } catch (failure) { setFeedback({ error: errorMessage(failure) }); }
+    finally { setBusy(null); }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-800">Manage Bookings</h1>
-        <div className="flex gap-2">
-          {['all', 'pending', 'confirmed', 'completed', 'cancelled'].map((status) => (
-            <button
-              key={status}
-              onClick={() => setFilter(status)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-colors
-                ${filter === status
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}
-            >
-              {status}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Car Details</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Schedule</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredBookings.map((booking) => (
-                <tr key={booking._id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center">
-                      <img className="h-12 w-12 rounded-lg object-cover" src={booking.car?.image} alt="" />
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">{booking.car?.brand} {booking.car?.model}</div>
-                        <div className="text-sm text-gray-500">{booking.car?.category}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="text-sm text-gray-900">{booking.user.name}</div>
-                    <div className="text-sm text-gray-500">{booking.user.email}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="text-sm text-gray-900">
-                      {new Date(booking.pickupDate).toLocaleDateString()}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      to {new Date(booking.returnDate).toLocaleDateString()}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="text-sm font-medium text-gray-900">₹{booking.price}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
-                      ${booking.status === 'completed' ? 'bg-green-100 text-green-800' :
-                        booking.status === 'confirmed' ? 'bg-blue-100 text-blue-800' :
-                          booking.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                            'bg-red-100 text-red-800'}`}>
-                      {booking.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    {booking.status === 'pending' && (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleStatusChange(booking._id, 'confirmed')}
-                          className="text-green-600 hover:text-green-900 text-sm font-medium"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          onClick={() => handleStatusChange(booking._id, 'cancelled')}
-                          className="text-red-600 hover:text-red-900 text-sm font-medium"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    )}
-                    {booking.status === 'confirmed' && (
-                      <button
-                        onClick={() => handleStatusChange(booking._id, 'completed')}
-                        className="text-blue-600 hover:text-blue-900 text-sm font-medium"
-                      >
-                        Mark Complete
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {filteredBookings.length === 0 && (
-            <div className="p-12 text-center text-gray-500">
-              No bookings found for this filter
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default ManageBookings;
+  return <>
+    <header className="page-heading section-heading compact"><div><h1>Reservations.</h1><p>Review rental requests and update their status.</p></div>
+      <label className="field">Filter by status<select value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="all">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+      </select></label>
+    </header>
+    <Notice>{error || feedback.error}</Notice><Notice tone="success">{feedback.success}</Notice>
+    {loading ? <Loading>Loading reservations…</Loading> : error ? <button className="button secondary" onClick={refresh}>Try again</button> : bookings.length ?
+      <section className="panel owner-section"><div className="table-scroll"><table>
+        <thead><tr><th scope="col">Vehicle and customer</th><th scope="col">Rental dates</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{bookings.map(booking => <tr key={booking._id}>
+          <th scope="row">{carName(booking.car)}<small>{booking.user?.name || 'Customer unavailable'}</small></th>
+          <td>{dateLabel(booking.pickupDate)}<small>to {dateLabel(booking.returnDate)}</small></td>
+          <td>{money(bookingTotal(booking))}</td><td><Status status={booking.status} /></td>
+          <td>{isActive(booking) ? <div className="button-row">
+            <button className="button secondary" disabled={Boolean(busy)} onClick={() => change(booking._id, booking.status === 'pending' ? 'confirmed' : 'completed')}>{busy === booking._id ? 'Saving…' : booking.status === 'pending' ? 'Confirm' : 'Complete'}</button>
+            <button className="text-button danger-text" disabled={Boolean(busy)} onClick={() => change(booking._id, 'cancelled')}>Cancel</button>
+          </div> : '—'}</td>
+        </tr>)}</tbody>
+      </table></div></section> : <Empty icon={FiCalendar} title="No matching reservations">New requests and their latest status will appear here.</Empty>}
+  </>;
+}

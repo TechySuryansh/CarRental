@@ -1,135 +1,52 @@
-import React, { useEffect, useState } from 'react';
-import { FaEdit, FaTrash, FaToggleOn, FaToggleOff } from 'react-icons/fa';
-import { ownerAPI } from '../../services/api';
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { FiPlus, FiTruck } from 'react-icons/fi';
+import { CarImage, Dialog, Empty, Loading, Notice, Status } from '../../components/UI';
+import { carName, money } from '../../lib/presentation';
+import { useRemote } from '../../lib/useRemote';
+import { errorMessage, ownerAPI } from '../../services/api';
 
-const ManageCars = () => {
-  const [cars, setCars] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function ManageCars() {
+  const { state } = useLocation();
+  const { data, loading, error, refresh } = useRemote(ownerAPI.getCars);
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState({});
 
-  useEffect(() => {
-    fetchCars();
-  }, []);
-
-  const fetchCars = async () => {
+  async function change(car, remove) {
+    setBusy(true);
+    setFeedback({});
     try {
-      const response = await ownerAPI.getCars();
-      if (response.data.success) {
-        setCars(response.data.cars);
-      }
-    } catch (error) {
-      console.error('Error fetching cars:', error);
-      alert('Failed to fetch cars');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleToggleAvailability = async (carId) => {
-    try {
-      const response = await ownerAPI.toggleCarAvailability(carId);
-
-      if (response.data.success) {
-        alert(response.data.message);
-        fetchCars();
-      }
-    } catch (error) {
-      console.error('Error toggling availability:', error);
-      alert('Failed to update availability');
-    }
-  };
-
-  const handleDeleteCar = async (carId) => {
-    if (!window.confirm('Are you sure you want to delete this car?')) return;
-
-    try {
-      const response = await ownerAPI.deleteCar(carId);
-
-      if (response.data.success) {
-        alert('Car deleted successfully');
-        fetchCars();
-      }
-    } catch (error) {
-      console.error('Error deleting car:', error);
-      alert('Failed to delete car');
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-full">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-      </div>
-    );
+      const response = remove ? await ownerAPI.deleteCar(car._id) : await ownerAPI.toggleCarAvailability(car._id, !car.isAvailable);
+      setFeedback({ success: response.data.message });
+      setSelected(null);
+      refresh();
+    } catch (failure) { setFeedback({ error: errorMessage(failure) }); }
+    finally { setBusy(false); }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-800">Manage Cars</h1>
-        <a href="/owner/add-car" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
-          Add New Car
-        </a>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {cars.map((car) => (
-          <div key={car._id} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden group">
-            <div className="relative h-48">
-              <img
-                src={car.image}
-                alt={car.name}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              />
-              <div className="absolute top-2 right-2">
-                <span className={`px-2 py-1 rounded-full text-xs font-semibold 
-                  ${car.isAvailable ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                  {car.isAvailable ? 'Available' : 'Unavailable'}
-                </span>
-              </div>
-            </div>
-
-            <div className="p-5">
-              <div className="flex justify-between items-start mb-2">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-800">{car.brand} {car.name}</h3>
-                  <p className="text-sm text-gray-500">{car.transmission} • {car.fuelType}</p>
-                </div>
-                <p className="text-blue-600 font-bold">₹{car.pricePerDay}/day</p>
-              </div>
-
-              <div className="mt-4 flex justify-between items-center pt-4 border-t border-gray-100">
-                <button
-                  onClick={() => handleToggleAvailability(car._id)}
-                  className={`flex items-center gap-2 text-sm font-medium 
-                    ${car.isAvailable ? 'text-green-600 hover:text-green-700' : 'text-gray-500 hover:text-gray-600'}`}
-                >
-                  {car.isAvailable ? <FaToggleOn size={20} /> : <FaToggleOff size={20} />}
-                  {car.isAvailable ? 'Active' : 'Inactive'}
-                </button>
-
-                <button
-                  onClick={() => handleDeleteCar(car._id)}
-                  className="text-red-500 hover:text-red-700 p-2 rounded-full hover:bg-red-50 transition-colors"
-                  title="Delete Car"
-                >
-                  <FaTrash />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {cars.length === 0 && (
-        <div className="text-center py-12 bg-white rounded-xl border border-gray-100">
-          <p className="text-gray-500">No cars listed yet.</p>
-          <a href="/owner/add-car" className="text-blue-600 hover:underline mt-2 inline-block">
-            List your first car
-          </a>
-        </div>
-      )}
-    </div>
-  );
-};
-
-export default ManageCars;
+  return <>
+    <header className="page-heading section-heading compact"><div><h1>Your fleet.</h1><p>Manage the vehicles customers can see and book.</p></div>
+      <Link className="button primary" to="/owner/add-car"><FiPlus /> Add a car</Link>
+    </header>
+    <Notice>{error || (!selected && feedback.error)}</Notice>
+    <Notice tone="success">{feedback.success || state?.notice}</Notice>
+    {loading ? <Loading>Loading your fleet…</Loading> : error ? <button className="button secondary" onClick={refresh}>Try again</button> :
+      data?.cars?.length ? <section className="panel owner-section"><div className="table-scroll"><table>
+        <thead><tr><th scope="col">Vehicle</th><th scope="col">Daily rate</th><th scope="col">Listing</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{data.cars.map(car => <tr key={car._id}>
+          <th scope="row"><div className="table-car"><div><CarImage car={car} loading="lazy" /></div><span>{carName(car)}<small>{car.location}</small></span></div></th>
+          <td>{money(car.pricePerDay)}</td><td><Status status={car.isAvailable ? 'live' : 'hidden'} /></td>
+          <td><div className="button-row"><button className="button secondary" disabled={busy} onClick={() => change(car, false)}>{car.isAvailable ? 'Hide listing' : 'Show listing'}</button>
+            <button className="text-button danger-text" disabled={busy} onClick={() => { setSelected(car); setFeedback({}); }}>Remove</button></div></td>
+        </tr>)}</tbody>
+      </table></div></section> :
+      <Empty icon={FiTruck} title="Your fleet is empty" action={<Link className="button primary" to="/owner/add-car">Add your first car</Link>}>Publish a listing to start receiving reservations.</Empty>}
+    {selected && <Dialog title="Remove this listing?" onClose={() => { if (!busy) setSelected(null); }}>
+      <p className="muted">{carName(selected)} will no longer appear in the fleet. Existing reservations stay in your records.</p>
+      <Notice>{feedback.error}</Notice>
+      <div className="button-row form"><button className="button secondary" onClick={() => setSelected(null)} disabled={busy}>Keep listing</button>
+        <button className="button danger" onClick={() => change(selected, true)} disabled={busy}>{busy ? 'Removing…' : 'Remove listing'}</button></div>
+    </Dialog>}
+  </>;
+}

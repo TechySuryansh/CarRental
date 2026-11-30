@@ -9,12 +9,17 @@ const bookingSchema=new mongoose.Schema({
     returnDate:{type:Date,required:true},
     totalAmount:{type:Number,required:true},
     status:{type:String,enum:["pending","confirmed","completed","cancelled"],default:"pending"},
-    price:{type:Number,required:true}
+    price:{type:Number,required:true},
+    completedAt:Date
     
 },
 {
     timestamps:true
 })
+
+bookingSchema.index({ car: 1, pickupDate: 1, returnDate: 1, status: 1 });
+bookingSchema.index({ user: 1, createdAt: -1 });
+bookingSchema.index({ owner: 1, createdAt: -1 });
 
 const Booking=mongoose.model("Booking",bookingSchema)
 export default Booking;

@@ -1,153 +1,42 @@
-import React, { useEffect, useState } from 'react';
-import { FaCar, FaCalendarCheck, FaMoneyBillWave, FaClock } from 'react-icons/fa';
+import { createElement, useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { FiCalendar, FiCheckCircle, FiClock, FiDollarSign, FiPlus, FiTruck } from 'react-icons/fi';
+import { Empty, Loading, Notice, Status } from '../../components/UI';
+import { bookingTotal, carName, dateLabel, money, today } from '../../lib/presentation';
+import { useRemote } from '../../lib/useRemote';
 import { ownerAPI } from '../../services/api';
 
-export const Dashboard = () => {
-  const [dashboardData, setDashboardData] = useState(null);
-  const [loading, setLoading] = useState(true);
+export function Dashboard() {
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const load = useCallback(() => ownerAPI.getDashboardData(month), [month]);
+  const { data, loading, error, refresh } = useRemote(load);
+  const stats = data?.dashboardData;
+  const metrics = stats ? [
+    ['Fleet listings', stats.totalCars, FiTruck],
+    ['Total bookings', stats.totalBookings, FiCalendar],
+    ['Awaiting confirmation', stats.pendingBookings, FiClock],
+    ['Completed bookings', stats.completedBookings, FiCheckCircle],
+  ] : [];
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
-    try {
-      const response = await ownerAPI.getDashboardData();
-      if (response.data.success) {
-        setDashboardData(response.data.dashboardData);
-      }
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-full">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-800">Dashboard Overview</h1>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm text-gray-500">Total Cars</p>
-              <h3 className="text-2xl font-bold text-gray-800 mt-1">{dashboardData?.totalCars || 0}</h3>
-            </div>
-            <div className="p-3 bg-blue-50 rounded-lg text-blue-600">
-              <FaCar size={24} />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm text-gray-500">Total Bookings</p>
-              <h3 className="text-2xl font-bold text-gray-800 mt-1">{dashboardData?.totalBookings || 0}</h3>
-            </div>
-            <div className="p-3 bg-green-50 rounded-lg text-green-600">
-              <FaCalendarCheck size={24} />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm text-gray-500">Pending Requests</p>
-              <h3 className="text-2xl font-bold text-gray-800 mt-1">{dashboardData?.pendingBookings || 0}</h3>
-            </div>
-            <div className="p-3 bg-yellow-50 rounded-lg text-yellow-600">
-              <FaClock size={24} />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm text-gray-500">Monthly Revenue</p>
-              <h3 className="text-2xl font-bold text-gray-800 mt-1">₹{dashboardData?.monthlyRevenue || 0}</h3>
-            </div>
-            <div className="p-3 bg-purple-50 rounded-lg text-purple-600">
-              <FaMoneyBillWave size={24} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Bookings */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="p-6 border-b border-gray-100">
-          <h2 className="text-lg font-semibold text-gray-800">Recent Bookings</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Car</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dates</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {dashboardData?.recentBookings?.map((booking) => (
-                <tr key={booking._id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <img className="h-10 w-10 rounded-md object-cover" src={booking.car.image} alt="" />
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">{booking.car.name}</div>
-                        <div className="text-sm text-gray-500">{booking.car.brand}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">{booking.user.name}</div>
-                    <div className="text-sm text-gray-500">{booking.user.email}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">
-                      {new Date(booking.pickupDate).toLocaleDateString()}
-                    </div>
-                    <div className="text-sm text-gray-500">
-                      to {new Date(booking.returnDate).toLocaleDateString()}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm font-medium text-gray-900">₹{booking.price}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
-                      ${booking.status === 'completed' ? 'bg-green-100 text-green-800' :
-                        booking.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                          'bg-red-100 text-red-800'}`}>
-                      {booking.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(!dashboardData?.recentBookings || dashboardData.recentBookings.length === 0) && (
-            <div className="p-6 text-center text-gray-500">
-              No recent bookings found
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
+  return <>
+    <header className="page-heading section-heading compact"><div><h1>Overview.</h1><p>Your fleet and reservation activity.</p></div>
+      <Link className="button primary" to="/owner/add-car"><FiPlus /> Add a car</Link>
+    </header>
+    <div className="report-controls"><label className="field">Revenue month<input type="month" value={month} onChange={event => { if (event.target.value) setMonth(event.target.value); }} /></label></div>
+    {loading ? <Loading>Loading dashboard…</Loading> : error ? <><Notice>{error}</Notice><button className="button secondary" onClick={refresh}>Try again</button></> : stats && <>
+      <div className="metrics">{metrics.map(([label, value, Icon]) => <div className="panel metric" key={label}>
+        {createElement(Icon)}<span>{label}</span><strong>{value}</strong>
+      </div>)}</div>
+      <div className="panel revenue-panel"><span className="revenue-icon"><FiDollarSign /></span><div><p>Completed booking revenue</p><strong>{money(stats.monthlyRevenue)}</strong></div></div>
+      <section className="panel owner-section">
+        <div className="section-heading compact"><h2>Recent reservations</h2><Link className="text-button" to="/owner/manage-bookings">All reservations</Link></div>
+        {stats.recentBookings.length ? <div className="table-scroll"><table>
+          <thead><tr><th scope="col">Car</th><th scope="col">Customer</th><th scope="col">Pickup</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
+          <tbody>{stats.recentBookings.map(booking => <tr key={booking._id}>
+            <th scope="row">{carName(booking.car)}</th><td>{booking.user?.name || '—'}</td><td>{dateLabel(booking.pickupDate)}</td><td><Status status={booking.status} /></td><td>{money(bookingTotal(booking))}</td>
+          </tr>)}</tbody>
+        </table></div> : <Empty icon={FiCalendar} title="No reservations yet">Bookings will appear here when customers request your cars.</Empty>}
+      </section>
+    </>}
+  </>;
+}

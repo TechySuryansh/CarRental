@@ -1,9 +1,7 @@
-import ImageKit from "imagekit";
+import ImageKit from 'imagekit';
 
-const imageKit = new ImageKit({
-    publicKey: process.env.IMAGE_PUBLIC_KEY,
-    privateKey: process.env.IMAGE_PRIVATE_KEY,
-    urlEndpoint: process.env.IMAGE_URL_ENDPOINT
-});
-
+const { IMAGE_PUBLIC_KEY, IMAGE_PRIVATE_KEY, IMAGE_URL_ENDPOINT } = process.env;
+const imageKit = IMAGE_PUBLIC_KEY && IMAGE_PRIVATE_KEY && IMAGE_URL_ENDPOINT
+    ? new ImageKit({ publicKey: IMAGE_PUBLIC_KEY, privateKey: IMAGE_PRIVATE_KEY, urlEndpoint: IMAGE_URL_ENDPOINT })
+    : null;
 export default imageKit;

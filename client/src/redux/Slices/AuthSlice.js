@@ -1,91 +1,89 @@
-// Register thunk
-export const registerUser = createAsyncThunk(
-    'auth/registerUser',
-    async (userData, { rejectWithValue }) => {
-        try {
-            const response = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/user/register`, userData);
-            return response.data;
-        } catch (error) {
-            return rejectWithValue(error.response?.data || { message: error.message });
-        }
+import { createAsyncThunk, createSlice, isAnyOf } from '@reduxjs/toolkit';
+import { errorMessage, userAPI } from '../../services/api';
+
+function authenticate(request) {
+  return async (credentials, { rejectWithValue }) => {
+    try {
+      const { data } = await request(credentials);
+      if (!data.token || !data.user) return rejectWithValue(data.message || 'Sign-in was unsuccessful');
+      localStorage.setItem('token', data.token);
+      return data.user;
+    } catch (error) {
+      return rejectWithValue(errorMessage(error, 'Could not connect. Please try again.'));
     }
-);
-import { createSlice , createAsyncThunk } from "@reduxjs/toolkit";
-import axios from "axios";
+  };
+}
 
-export const loginUser = createAsyncThunk(
-    'auth/loginUser',
-    async (userData, { rejectWithValue }) => {
-        try {
-            console.log('Sending login request with:', userData);
-            const response = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/user/login`, userData);
-            console.log('Login success response:', response.data);
-            if (!response.data.token) {
-                throw new Error("user not found first sign up");
-            }
-            return response.data;
-        } catch (error) {
-            console.log('Login error:', error.response?.data || error.message);
-            return rejectWithValue(error.response?.data || { message: error.message });
-        }
-    }
-);
+export const loginUser = createAsyncThunk('auth/login', authenticate(userAPI.login));
+export const registerUser = createAsyncThunk('auth/register', authenticate(userAPI.register));
+export const restoreSession = createAsyncThunk('auth/restore', async (_, { rejectWithValue }) => {
+  if (!localStorage.getItem('token')) return null;
+  try {
+    const { data } = await userAPI.getUserData();
+    return data.user ?? null;
+  } catch (error) {
+    if (error.response?.status === 401) localStorage.removeItem('token');
+    return rejectWithValue(errorMessage(error, 'Could not restore your session.'));
+  }
+}, {
+  condition: (_, { getState }) => !getState().auth.restoring,
+});
 
-
-const AuthSlice=createSlice({
-    name:"auth",
-    initialState:{
-        user: localStorage.getItem('token') || null,
-        loading : false,
-        error : null
+const auth = createSlice({
+  name: 'auth',
+  initialState: { user: null, initialized: false, restoring: false, loading: false, error: '' },
+  reducers: {
+    clearAuthError: state => { state.error = ''; },
+    signedOut: state => {
+      state.user = null;
+      state.restoring = false;
+      state.error = '';
+      state.initialized = true;
+      state.restoreId = null;
     },
-    reducers:{
-        logout: (state) => {
-            state.user = null;
-            state.error = null;
-            localStorage.removeItem('token');
-        },
+    profileUpdated: (state, action) => {
+      if (state.user) Object.assign(state.user, action.payload);
     },
-    extraReducers:(builder)=>{
-        // Login
-        builder.addCase(loginUser.pending, (state) => {
-            state.loading = true;
-            state.error = null;
-            state.user = null;
-        });
-        builder.addCase(loginUser.fulfilled, (state, action) => {
-            state.loading = false;
-            state.error = null;
-            state.user = action.payload.token;
-            localStorage.setItem('token', action.payload.token);
-        });
-        builder.addCase(loginUser.rejected, (state, action) => {
-            state.loading = false;
-            state.user = null;
-            state.error = action.payload;
-        });
+  },
+  extraReducers: builder => {
+    builder
+      .addCase(restoreSession.pending, (state, action) => {
+        state.restoring = true;
+        state.restoreId = action.meta.requestId;
+      })
+      .addCase(restoreSession.fulfilled, (state, action) => {
+        if (state.restoreId !== action.meta.requestId) return;
+        state.user = action.payload;
+        state.restoring = false;
+        state.initialized = true;
+      })
+      .addCase(restoreSession.rejected, (state, action) => {
+        if (state.restoreId !== action.meta.requestId) return;
+        state.restoring = false;
+        state.initialized = true;
+      })
+      .addMatcher(isAnyOf(loginUser.pending, registerUser.pending), state => {
+        state.loading = true;
+        state.error = '';
+        state.restoreId = null;
+        state.restoring = false;
+      })
+      .addMatcher(isAnyOf(loginUser.fulfilled, registerUser.fulfilled), (state, action) => {
+        state.user = action.payload;
+        state.loading = false;
+        state.initialized = true;
+      })
+      .addMatcher(isAnyOf(loginUser.rejected, registerUser.rejected), (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+        state.initialized = true;
+      });
+  },
+});
 
-        // Register
-        builder.addCase(registerUser.pending, (state) => {
-            state.loading = true;
-            state.error = null;
-        });
-        builder.addCase(registerUser.fulfilled, (state, action) => {
-            state.loading = false;
-            state.error = null;
-            // Optionally, auto-login after register:
-            state.user = action.payload.token;
-            if (action.payload.token) {
-                localStorage.setItem('token', action.payload.token);
-            }
-        });
-        builder.addCase(registerUser.rejected, (state, action) => {
-            state.loading = false;
-            state.error = action.payload;
-        });
-    }
-    })
-
-export default AuthSlice.reducer;
-export const {logout}=AuthSlice.actions;
-
+export const { clearAuthError, profileUpdated } = auth.actions;
+export const logout = () => dispatch => {
+  localStorage.removeItem('token');
+  dispatch(auth.actions.signedOut());
+};
+export default auth.reducer;

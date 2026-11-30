@@ -1,24 +1,17 @@
-import express from "express";
-import { checkAvailabilityOfCar } from "../controllers/bookingController.js";
-import { protect } from "../middleware/auth.js";
-import { createBooking } from "../controllers/bookingController.js";
-import { getUserBookings } from "../controllers/bookingController.js";
-import { getOwnerBookings } from "../controllers/bookingController.js";
-import { changeBookingStatus } from "../controllers/bookingController.js";
-import { deleteBooking } from "../controllers/bookingController.js";
-import { updateBooking } from "../controllers/bookingController.js";
+import express from 'express';
+import { protect, requireOwner } from '../middleware/auth.js';
+import {
+    changeBookingStatus, checkAvailabilityOfCar, createBooking, deleteBooking,
+    getOwnerBookings, getUserBookings, quoteBooking, updateBooking
+} from '../controllers/bookingController.js';
 
-
-const bookingRouter = express.Router()
-// bookingRouter.use(protect)
-
-bookingRouter.post('/check-availability', checkAvailabilityOfCar)
-bookingRouter.post('/create-booking', protect, createBooking)
-bookingRouter.get('/user-bookings', protect, getUserBookings)
-bookingRouter.get('/owner-bookings', protect, getOwnerBookings)
-bookingRouter.post('/change-booking-status', protect, changeBookingStatus)
-bookingRouter.post('/delete-booking', protect, deleteBooking)
-bookingRouter.post('/update-booking', protect, updateBooking)
-
-
-export default bookingRouter
+const router = express.Router();
+router.post('/check-availability', checkAvailabilityOfCar);
+router.post('/quote', quoteBooking);
+router.post('/create-booking', protect, createBooking);
+router.get('/user-bookings', protect, getUserBookings);
+router.get('/owner-bookings', protect, requireOwner, getOwnerBookings);
+router.post('/change-booking-status', protect, requireOwner, changeBookingStatus);
+router.post('/delete-booking', protect, deleteBooking);
+router.post('/update-booking', protect, updateBooking);
+export default router;
